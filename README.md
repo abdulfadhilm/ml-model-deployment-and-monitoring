@@ -246,4 +246,4 @@ Additional monitoring details, PSI thresholds, API behaviour, sampling configura
 
 ## License
 
-No license has been added to this repository yet.
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
