@@ -1,14 +1,27 @@
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parents[2] / "data" / "predictions.db"
 
 
+@contextmanager
+def database_connection(db_path: Path) -> Iterator[sqlite3.Connection]:
+    connection = sqlite3.connect(db_path)
+
+    try:
+        with connection:
+            yield connection
+    finally:
+        connection.close()
+
+
 def initialize_database(db_path: Path = DB_PATH) -> None:
     db_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with sqlite3.connect(db_path) as connection:
+    with database_connection(db_path) as connection:
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS prediction_logs (
@@ -68,7 +81,7 @@ def record_prediction(
 
     initialize_database(db_path)
 
-    with sqlite3.connect(db_path) as connection:
+    with database_connection(db_path) as connection:
         cursor = connection.execute(
             """
             INSERT INTO prediction_logs (
@@ -120,7 +133,7 @@ def get_prediction_history(
 
     initialize_database(db_path)
 
-    with sqlite3.connect(db_path) as connection:
+    with database_connection(db_path) as connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute(
             """

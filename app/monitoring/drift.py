@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from app.storage.database import DB_PATH
+from app.storage.database import DB_PATH, database_connection
 
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE_PATH = ROOT / "reports" / "feature_baseline.json"
@@ -89,7 +89,7 @@ def get_input_drift_summary(
         "tool_wear_min",
     ]
 
-    with sqlite3.connect(db_path) as connection:
+    with database_connection(db_path) as connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute(
             """

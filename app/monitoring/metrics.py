@@ -1,8 +1,7 @@
 import math
-import sqlite3
 from pathlib import Path
 
-from app.storage.database import DB_PATH, initialize_database
+from app.storage.database import DB_PATH, database_connection, initialize_database
 
 
 def get_monitoring_summary(
@@ -10,7 +9,7 @@ def get_monitoring_summary(
 ) -> dict[str, int | float | str | None]:
     initialize_database(db_path)
 
-    with sqlite3.connect(db_path) as connection:
+    with database_connection(db_path) as connection:
         summary = connection.execute(
             """
             SELECT

@@ -11,7 +11,10 @@ def load_model_bundle() -> dict:
     if not MODEL_PATH.exists():
         raise FileNotFoundError(f"Model artifact not found: {MODEL_PATH}")
 
-    bundle = joblib.load(MODEL_PATH)
+    try:
+        bundle = joblib.load(MODEL_PATH)
+    except Exception as exc:
+        raise ValueError("Unable to load model artifact.") from exc
 
     if not isinstance(bundle, dict):
         raise ValueError("Invalid model artifact format.")
