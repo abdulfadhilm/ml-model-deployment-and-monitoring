@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-The platform provides local monitoring for a machine learning model serving predictive maintenance requests.
+The project provides local monitoring for a machine learning model serving predictive maintenance requests.
 
 Prediction activity is recorded in SQLite. FastAPI exposes prediction history, operational metrics and input drift results through REST API endpoints.
 
@@ -215,7 +215,7 @@ The monitoring implementation includes automated tests covering:
 ## 10. Monitoring Limitations
 
 - Input drift does not prove that model performance has degraded.
-- The platform does not currently collect ground-truth outcomes for predictions.
+- The monitoring system does not currently collect ground-truth outcomes for predictions.
 - Live accuracy, precision, recall and F1-score cannot be calculated without labelled outcomes.
 - PSI thresholds are practical monitoring rules, not universal statistical guarantees.
 - Small samples can produce unstable drift estimates.

@@ -1,6 +1,6 @@
-# ML Model Deployment and Monitoring Platform
+# ML Model Deployment and Monitoring
 
-A local machine learning platform for predictive maintenance, model serving and input drift monitoring.
+A local machine learning application for predictive maintenance, model serving and input drift monitoring.
 
 ## Overview
 

@@ -1,7 +1,7 @@
 [project]
-name = "ml-model-monitoring"
+name = "ml-model-deployment-and-monitoring"
 version = "0.1.0"
-description = "A local platform for deploying and monitoring machine learning models."
+description = "A local application for deploying and monitoring machine learning models."
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.168.4",
