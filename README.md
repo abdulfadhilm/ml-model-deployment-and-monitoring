@@ -10,6 +10,7 @@ This project implements a machine learning application for predictive maintenanc
 - FastAPI prediction service with input validation.
 - SQLite prediction logging and history.
 - Model metadata and inference latency tracking.
+- Model artifact and metadata validation before serving predictions.
 - Operational monitoring metrics.
 - Training feature baseline generation.
 - PSI-based input drift detection.
@@ -83,6 +84,8 @@ The model uses six features:
 The raw dataset is stored locally and excluded from version control.
 
 The model uses a scikit-learn pipeline with OneHotEncoder preprocessing and a RandomForestClassifier.
+
+Before serving predictions, the model registry validates the artifact structure, prediction interface, positive class and required metadata fields.
 
 **Training configuration:**
 
