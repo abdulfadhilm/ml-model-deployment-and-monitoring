@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 from app.api import routes
 from app.main import app
@@ -48,6 +49,26 @@ def test_prediction_is_logged(monkeypatch):
     assert recorded["decision_threshold"] == 0.50
     assert 0 <= recorded["failure_probability"] <= 1
     assert recorded["inference_time_ms"] >= 0
+
+
+def test_prediction_supports_numpy_class_array(monkeypatch):
+    bundle = routes.load_model_bundle()
+
+    class NumpyClassPipeline:
+        classes_ = np.array([0, 1])
+
+        def predict_proba(self, features):
+            return [[0.65, 0.35]]
+
+    bundle["pipeline"] = NumpyClassPipeline()
+    monkeypatch.setattr(routes, "load_model_bundle", lambda: bundle)
+    monkeypatch.setattr(routes, "record_prediction", lambda **kwargs: 1)
+
+    response = client.post("/predict", json=PAYLOAD)
+
+    assert response.status_code == 200
+    assert response.json()["failure_probability"] == 0.35
+    assert response.json()["prediction"] == 0
 
 
 def test_prediction_uses_metadata_threshold(monkeypatch):
