@@ -38,18 +38,56 @@ It trains a machine failure prediction model, serves predictions through REST AP
 | Testing | Pytest, HTTPX |
 | Code Quality | Ruff |
 
+## Problem Statement
+
+Deploying a machine learning model involves more than training it. A prediction service also needs input validation, reliable inference, prediction records and visibility into operational behaviour and changes in incoming data.
+
+This project addresses these requirements through a local machine learning deployment and monitoring workflow for predictive maintenance.
+
+## Solution
+
+The application combines a trained Random Forest classifier with a FastAPI service and SQLite storage.
+
+It validates prediction requests, returns machine failure predictions, records inference results and latency, and exposes operational monitoring endpoints. A training feature baseline is used to compare recent prediction inputs through Population Stability Index (PSI).
+
 ## Architecture
 
-The application follows this workflow:
+The application separates model training, prediction serving and monitoring.
 
-1. Load the UCI AI4I predictive maintenance dataset.
-2. Validate and preprocess the data.
-3. Train and evaluate a Random Forest model.
-4. Save the trained model and training metrics.
-5. Serve predictions through FastAPI.
-6. Store prediction records in SQLite.
-7. Calculate operational metrics.
-8. Compare recent inputs against the training baseline.
+```mermaid
+flowchart TD
+    subgraph Training["Model Training"]
+        A["UCI AI4I Dataset"] --> B["Validate and Preprocess Data"]
+        B --> C["Train and Evaluate Random Forest"]
+        C --> D["Save Trained Model and Metrics"]
+    end
+
+    subgraph Baseline["Feature Baseline"]
+        A --> E["Generate Baseline from Training Split"]
+        E --> F["Save Baseline JSON"]
+    end
+
+    subgraph Serving["Prediction Serving"]
+        G["Prediction Request"] --> H["FastAPI Input Validation"]
+        H --> I["Retrieve Cached Model Bundle"]
+        I --> J["Generate Prediction and Probability"]
+        J --> K["Store Prediction and Input in SQLite"]
+        J --> L["Return Prediction Response"]
+    end
+
+    subgraph Monitoring["Monitoring"]
+        K --> M["Operational Metrics and Prediction History"]
+        K --> N["Compare Recent Inputs with Baseline"]
+        F --> N
+        N --> O["PSI Drift Summary"]
+    end
+
+    D --> I
+
+
+```
+
+The training workflow produces the model artifact, while a separate baseline workflow generates the reference feature distributions from the dataset. The API retrieves the cached model bundle for inference. Monitoring compares recent prediction inputs stored in SQLite against the saved baseline to report operational metrics and input drift.
 
 ## Dataset
 
