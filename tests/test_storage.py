@@ -158,3 +158,25 @@ def test_invalid_decision_threshold_is_rejected(tmp_path, threshold):
             decision_threshold=threshold,
             db_path=tmp_path / "predictions.db",
         )
+
+
+@pytest.mark.parametrize(
+    "inference_time",
+    [-0.01, float("nan"), float("inf"), float("-inf")],
+)
+def test_invalid_inference_time_is_rejected(tmp_path, inference_time):
+    with pytest.raises(ValueError, match="Inference time must be finite and non-negative"):
+        record_prediction(
+            machine_type="M",
+            air_temperature_k=298.0,
+            process_temperature_k=308.0,
+            rotational_speed_rpm=1500,
+            torque_nm=40.0,
+            tool_wear_min=10.0,
+            prediction=0,
+            failure_probability=0.1,
+            inference_time_ms=inference_time,
+            model_name="machine_failure_random_forest",
+            model_version="1.0.0",
+            db_path=tmp_path / "predictions.db",
+        )

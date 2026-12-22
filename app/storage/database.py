@@ -97,8 +97,8 @@ def record_prediction(
     if not math.isfinite(decision_threshold) or not 0 <= decision_threshold <= 1:
         raise ValueError("Decision threshold must be between 0 and 1.")
 
-    if inference_time_ms < 0:
-        raise ValueError("Inference time cannot be negative.")
+    if not math.isfinite(inference_time_ms) or inference_time_ms < 0:
+        raise ValueError("Inference time must be finite and non-negative.")
 
     initialize_database(db_path)
 

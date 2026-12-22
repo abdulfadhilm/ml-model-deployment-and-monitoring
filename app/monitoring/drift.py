@@ -59,6 +59,109 @@ def classify_drift(psi: float) -> str:
     return "high"
 
 
+NUMERIC_FEATURES = {
+    "Air temperature [K]",
+    "Process temperature [K]",
+    "Rotational speed [rpm]",
+    "Torque [Nm]",
+    "Tool wear [min]",
+}
+
+
+def _validate_baseline(baseline: object) -> tuple[int, dict, dict]:
+    if not isinstance(baseline, dict):
+        raise ValueError("Feature baseline must be a JSON object.")
+
+    training_rows = baseline.get("training_rows")
+
+    if isinstance(training_rows, bool) or not isinstance(training_rows, int) or training_rows < 1:
+        raise ValueError("Baseline training_rows must be a positive integer.")
+
+    numeric_features = baseline.get("numeric_features")
+    categorical_features = baseline.get("categorical_features")
+
+    if not isinstance(numeric_features, dict) or set(numeric_features) != NUMERIC_FEATURES:
+        raise ValueError("Baseline numeric features do not match the required features.")
+
+    if not isinstance(categorical_features, dict) or set(categorical_features) != {"Type"}:
+        raise ValueError("Baseline categorical features must contain only Type.")
+
+    for feature, reference in numeric_features.items():
+        if not isinstance(reference, dict):
+            raise ValueError(f"Invalid baseline definition for {feature}.")
+
+        edges = reference.get("bin_edges")
+        proportions = reference.get("proportions")
+
+        if not isinstance(edges, list) or not isinstance(proportions, list):
+            raise ValueError(f"Invalid baseline bins or proportions for {feature}.")
+
+        if any(
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            for value in edges + proportions
+        ):
+            raise ValueError(f"Baseline values must be numeric for {feature}.")
+
+        edge_values = np.asarray(edges, dtype=float)
+        proportion_values = np.asarray(proportions, dtype=float)
+
+        if edge_values.ndim != 1 or proportion_values.ndim != 1:
+            raise ValueError(f"Baseline values must be one-dimensional for {feature}.")
+
+        if (
+            len(edge_values) < 2
+            or not np.isfinite(edge_values).all()
+            or not np.all(np.diff(edge_values) > 0)
+        ):
+            raise ValueError(f"Invalid baseline bin edges for {feature}.")
+
+        if (
+            len(proportion_values) != len(edge_values) - 1
+            or not np.isfinite(proportion_values).all()
+            or (proportion_values < 0).any()
+            or not np.isclose(proportion_values.sum(), 1.0)
+        ):
+            raise ValueError(f"Invalid baseline proportions for {feature}.")
+
+    reference = categorical_features["Type"]
+
+    if not isinstance(reference, dict):
+        raise ValueError("Invalid categorical baseline definition for Type.")
+
+    categories = reference.get("categories")
+    proportions = reference.get("proportions")
+
+    if (
+        not isinstance(categories, list)
+        or not categories
+        or any(not isinstance(category, str) or not category for category in categories)
+        or len(categories) != len(set(categories))
+        or set(categories) != {"L", "M", "H"}
+    ):
+        raise ValueError("Invalid baseline categories for Type.")
+
+    if not isinstance(proportions, dict) or set(proportions) != set(categories):
+        raise ValueError("Baseline proportions do not match Type categories.")
+
+    category_values = [proportions[category] for category in categories]
+
+    if any(
+        isinstance(value, bool) or not isinstance(value, (int, float)) for value in category_values
+    ):
+        raise ValueError("Categorical baseline proportions must be numeric.")
+
+    proportion_values = np.asarray(category_values, dtype=float)
+
+    if (
+        not np.isfinite(proportion_values).all()
+        or (proportion_values < 0).any()
+        or not np.isclose(proportion_values.sum(), 1.0)
+    ):
+        raise ValueError("Invalid categorical baseline proportions.")
+
+    return training_rows, numeric_features, categorical_features
+
+
 def get_input_drift_summary(
     *,
     db_path: Path = DB_PATH,
@@ -75,10 +178,12 @@ def get_input_drift_summary(
     if not baseline_path.exists():
         raise FileNotFoundError(f"Feature baseline not found: {baseline_path}")
 
-    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    try:
+        baseline_data = json.loads(baseline_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise ValueError("Feature baseline contains invalid JSON.") from None
 
-    numeric_features = baseline["numeric_features"]
-    categorical_features = baseline["categorical_features"]
+    baseline_rows, numeric_features, categorical_features = _validate_baseline(baseline_data)
 
     required_columns = [
         "machine_type",
@@ -113,7 +218,7 @@ def get_input_drift_summary(
             "status": "insufficient_data",
             "sample_size": sample_size,
             "minimum_sample_size": minimum_sample_size,
-            "baseline_rows": int(baseline["training_rows"]),
+            "baseline_rows": baseline_rows,
             "sample_limit": sample_limit,
             "features": {},
         }
@@ -203,7 +308,7 @@ def get_input_drift_summary(
         "status": overall_status,
         "sample_size": sample_size,
         "minimum_sample_size": minimum_sample_size,
-        "baseline_rows": int(baseline["training_rows"]),
+        "baseline_rows": baseline_rows,
         "sample_limit": sample_limit,
         "features": results,
     }

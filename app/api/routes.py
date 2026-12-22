@@ -102,10 +102,10 @@ def predict(request: PredictionRequest) -> PredictionResponse:
 
         inference_time_ms = (perf_counter() - start) * 1000
 
-    except (ValueError, TypeError, IndexError, KeyError) as exc:
+    except Exception as exc:
         raise HTTPException(
-            status_code=422,
-            detail=f"Prediction could not be generated: {exc}",
+            status_code=503,
+            detail="Prediction could not be generated because the model is unavailable.",
         ) from exc
 
     try:

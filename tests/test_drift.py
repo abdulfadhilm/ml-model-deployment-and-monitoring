@@ -149,3 +149,79 @@ def test_shifted_inputs_detect_drift(tmp_path):
     assert result["sample_size"] == 60
     assert result["status"] == "high_drift"
     assert any(item["drift_level"] == "high" for item in result["features"].values())
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "missing_numeric_feature",
+        "unordered_bin_edges",
+        "mismatched_numeric_proportions",
+        "invalid_numeric_proportions",
+        "missing_categorical_proportion",
+        "invalid_categorical_proportions",
+        "invalid_training_rows",
+    ],
+)
+def test_invalid_baseline_is_rejected(tmp_path, mutation):
+    baseline_path = tmp_path / "baseline.json"
+    create_test_baseline(baseline_path)
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+
+    if mutation == "missing_numeric_feature":
+        del baseline["numeric_features"]["Torque [Nm]"]
+    elif mutation == "unordered_bin_edges":
+        baseline["numeric_features"]["Torque [Nm]"]["bin_edges"] = [10, 50, 30]
+    elif mutation == "mismatched_numeric_proportions":
+        baseline["numeric_features"]["Torque [Nm]"]["proportions"] = [1.0]
+    elif mutation == "invalid_numeric_proportions":
+        baseline["numeric_features"]["Torque [Nm]"]["proportions"] = [float("nan"), 0.5]
+    elif mutation == "missing_categorical_proportion":
+        del baseline["categorical_features"]["Type"]["proportions"]["H"]
+    elif mutation == "invalid_categorical_proportions":
+        baseline["categorical_features"]["Type"]["proportions"]["L"] = float("inf")
+    elif mutation == "invalid_training_rows":
+        baseline["training_rows"] = True
+
+    baseline_path.write_text(json.dumps(baseline), encoding="utf-8")
+
+    with pytest.raises(ValueError):
+        get_input_drift_summary(
+            db_path=tmp_path / "predictions.db",
+            baseline_path=baseline_path,
+        )
+
+
+def test_malformed_baseline_json_is_rejected(tmp_path):
+    baseline_path = tmp_path / "baseline.json"
+    baseline_path.write_text("{invalid json", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="invalid JSON"):
+        get_input_drift_summary(
+            db_path=tmp_path / "predictions.db",
+            baseline_path=baseline_path,
+        )
+
+
+def test_invalid_baseline_rejects_unsupported_machine_type(tmp_path):
+    baseline_path = tmp_path / "baseline.json"
+    create_test_baseline(baseline_path)
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+
+    baseline["categorical_features"]["Type"]["categories"] = ["L", "M", "X"]
+    baseline["categorical_features"]["Type"]["proportions"] = {
+        "L": 0.6,
+        "M": 0.3,
+        "X": 0.1,
+    }
+
+    baseline_path.write_text(
+        json.dumps(baseline),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="Invalid baseline categories"):
+        get_input_drift_summary(
+            db_path=tmp_path / "predictions.db",
+            baseline_path=baseline_path,
+        )

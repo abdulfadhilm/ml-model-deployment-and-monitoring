@@ -96,18 +96,18 @@ def test_prediction_accepts_threshold_boundaries(monkeypatch, threshold):
 
 
 @pytest.mark.parametrize("threshold", [1.5, float("nan"), float("inf"), float("-inf")])
-def test_invalid_model_threshold_is_rejected(monkeypatch, threshold):
+def test_invalid_model_threshold_returns_server_error(monkeypatch, threshold):
     bundle = routes.load_model_bundle()
     bundle["metadata"]["decision_threshold"] = threshold
     monkeypatch.setattr(routes, "load_model_bundle", lambda: bundle)
 
     response = client.post("/predict", json=PAYLOAD)
 
-    assert response.status_code == 422
+    assert response.status_code == 503
 
 
 @pytest.mark.parametrize("probability", [float("nan"), float("inf"), -0.1, 1.1])
-def test_invalid_model_probability_is_rejected(monkeypatch, probability):
+def test_invalid_model_probability_returns_server_error(monkeypatch, probability):
     bundle = routes.load_model_bundle()
 
     class InvalidProbabilityPipeline:
@@ -121,7 +121,7 @@ def test_invalid_model_probability_is_rejected(monkeypatch, probability):
 
     response = client.post("/predict", json=PAYLOAD)
 
-    assert response.status_code == 422
+    assert response.status_code == 503
 
 
 def test_invalid_prediction_input_is_rejected():
@@ -281,3 +281,39 @@ def test_input_drift_monitoring_handles_missing_baseline(monkeypatch):
     response = client.get("/monitoring/drift")
 
     assert response.status_code == 503
+
+
+def test_model_execution_error_returns_server_error(monkeypatch):
+    bundle = routes.load_model_bundle()
+
+    class BrokenPipeline:
+        classes_ = [0, 1]
+
+        def predict_proba(self, features):
+            raise RuntimeError("Internal model failure")
+
+    bundle["pipeline"] = BrokenPipeline()
+    monkeypatch.setattr(routes, "load_model_bundle", lambda: bundle)
+
+    response = client.post("/predict", json=PAYLOAD)
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "Prediction could not be generated because the model is unavailable."
+    )
+
+
+def test_input_drift_monitoring_handles_invalid_baseline(monkeypatch):
+    def raise_invalid_baseline(**kwargs):
+        raise ValueError("Feature baseline contains invalid JSON.")
+
+    monkeypatch.setattr(
+        routes,
+        "get_input_drift_summary",
+        raise_invalid_baseline,
+    )
+
+    response = client.get("/monitoring/drift")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == ("Input drift monitoring data is unavailable.")
