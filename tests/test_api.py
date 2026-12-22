@@ -1,0 +1,204 @@
+from app.api import routes
+from app.main import app
+from fastapi.testclient import TestClient
+
+client = TestClient(app)
+
+PAYLOAD = {
+    "type": "M",
+    "air_temperature_k": 298.1,
+    "process_temperature_k": 308.6,
+    "rotational_speed_rpm": 1551,
+    "torque_nm": 42.8,
+    "tool_wear_min": 0,
+}
+
+
+def test_health_endpoint():
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json()["model_loaded"] is True
+
+
+def test_model_information_endpoint():
+    response = client.get("/model/info")
+
+    assert response.status_code == 200
+    assert response.json()["model_version"] == "1.0.0"
+
+
+def test_prediction_is_logged(monkeypatch):
+    recorded = {}
+
+    def fake_record_prediction(**kwargs):
+        recorded.update(kwargs)
+        return 1
+
+    monkeypatch.setattr(routes, "record_prediction", fake_record_prediction)
+
+    response = client.post("/predict", json=PAYLOAD)
+
+    assert response.status_code == 200
+    assert response.json()["prediction"] in (0, 1)
+    assert recorded["machine_type"] == "M"
+    assert recorded["model_version"] == "1.0.0"
+    assert 0 <= recorded["failure_probability"] <= 1
+    assert recorded["inference_time_ms"] >= 0
+
+
+def test_invalid_prediction_input_is_rejected():
+    response = client.post(
+        "/predict",
+        json={**PAYLOAD, "type": "INVALID"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_unexpected_prediction_field_is_rejected():
+    response = client.post(
+        "/predict",
+        json={**PAYLOAD, "unexpected": 123},
+    )
+
+    assert response.status_code == 422
+
+
+def test_monitoring_summary_endpoint(monkeypatch):
+    expected = {
+        "total_predictions": 10,
+        "predicted_failures": 2,
+        "predicted_normal": 8,
+        "failure_rate_percent": 20.0,
+        "average_latency_ms": 12.5,
+        "p95_latency_ms": 20.0,
+        "latest_prediction_at": "2026-12-22T06:30:00+00:00",
+        "model_versions_observed": 1,
+    }
+
+    monkeypatch.setattr(
+        routes,
+        "get_monitoring_summary",
+        lambda: expected,
+    )
+
+    response = client.get("/monitoring/summary")
+
+    assert response.status_code == 200
+    assert response.json() == expected
+
+
+def test_prediction_history_endpoint(monkeypatch):
+    record = {
+        "id": 1,
+        "created_at": "2026-12-22T06:30:00+00:00",
+        "machine_type": "M",
+        "air_temperature_k": 298.1,
+        "process_temperature_k": 308.6,
+        "rotational_speed_rpm": 1551,
+        "torque_nm": 42.8,
+        "tool_wear_min": 0.0,
+        "prediction": 0,
+        "failure_probability": 0.1,
+        "inference_time_ms": 12.5,
+        "model_name": "machine_failure_random_forest",
+        "model_version": "1.0.0",
+    }
+
+    monkeypatch.setattr(
+        routes,
+        "get_prediction_history",
+        lambda **kwargs: [record],
+    )
+
+    response = client.get("/predictions?limit=10&offset=0")
+
+    assert response.status_code == 200
+    assert response.json()["limit"] == 10
+    assert response.json()["offset"] == 0
+    assert len(response.json()["items"]) == 1
+    assert response.json()["items"][0]["model_version"] == "1.0.0"
+
+
+def test_prediction_history_rejects_invalid_pagination():
+    response = client.get("/predictions?limit=0")
+
+    assert response.status_code == 422
+
+
+def test_prediction_history_rejects_excessive_limit():
+    response = client.get("/predictions?limit=1001")
+
+    assert response.status_code == 422
+
+
+def test_input_drift_monitoring_endpoint(monkeypatch):
+    expected = {
+        "status": "low_drift",
+        "sample_size": 60,
+        "minimum_sample_size": 30,
+        "baseline_rows": 8000,
+        "sample_limit": 1000,
+        "features": {
+            "Air temperature [K]": {
+                "psi": 0.02,
+                "drift_level": "low",
+            }
+        },
+    }
+
+    monkeypatch.setattr(
+        routes,
+        "get_input_drift_summary",
+        lambda **kwargs: expected,
+    )
+
+    response = client.get("/monitoring/drift")
+
+    assert response.status_code == 200
+    assert response.json() == expected
+
+
+def test_input_drift_monitoring_insufficient_data(monkeypatch):
+    expected = {
+        "status": "insufficient_data",
+        "sample_size": 5,
+        "minimum_sample_size": 30,
+        "baseline_rows": 8000,
+        "sample_limit": 1000,
+        "features": {},
+    }
+
+    monkeypatch.setattr(
+        routes,
+        "get_input_drift_summary",
+        lambda **kwargs: expected,
+    )
+
+    response = client.get("/monitoring/drift")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "insufficient_data"
+    assert response.json()["features"] == {}
+
+
+def test_input_drift_monitoring_rejects_invalid_sample_limit():
+    response = client.get("/monitoring/drift?sample_limit=0")
+
+    assert response.status_code == 422
+
+
+def test_input_drift_monitoring_handles_missing_baseline(monkeypatch):
+    def raise_missing_baseline(**kwargs):
+        raise FileNotFoundError("Baseline not found.")
+
+    monkeypatch.setattr(
+        routes,
+        "get_input_drift_summary",
+        raise_missing_baseline,
+    )
+
+    response = client.get("/monitoring/drift")
+
+    assert response.status_code == 503
