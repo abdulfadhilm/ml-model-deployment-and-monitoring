@@ -1,6 +1,6 @@
 # ML Model Deployment and Monitoring
 
-A machine learning application for predictive maintenance, model serving and input drift monitoring.
+This project implements a machine learning application for predictive maintenance. It uses a Random Forest model to predict potential machine failures from machine operating data. The application provides a FastAPI service for generating predictions, stores prediction records in SQLite, and monitors incoming data for distribution changes using Population Stability Index (PSI).
 
 ## Features
 
@@ -13,6 +13,18 @@ A machine learning application for predictive maintenance, model serving and inp
 - Operational monitoring metrics.
 - Training feature baseline generation.
 - PSI-based input drift detection.
+
+## Tech Stack
+
+- Python - Application development
+- scikit-learn - Model training and prediction
+- Pandas - Data processing
+- NumPy - Numerical operations
+- FastAPI - API development
+- Pydantic - Request validation
+- Uvicorn - API server
+- SQLite - Prediction storage
+- Joblib - Model persistence
 
 ## Architecture
 
@@ -72,7 +84,7 @@ The raw dataset is stored locally and excluded from version control.
 
 The model uses a scikit-learn pipeline with OneHotEncoder preprocessing and a RandomForestClassifier.
 
-Training configuration:
+**Training configuration:**
 
 - 300 estimators.
 - `balanced_subsample` class weights.
@@ -100,7 +112,7 @@ Training configuration:
 
 The model missed 27 of the 68 actual failure cases in the test set. Accuracy alone does not reflect its ability to identify machine failures.
 
-These results are based on a synthetic dataset and do not represent validated industrial performance.
+These results are based on synthetic data and do not represent validated industrial performance.
 
 ## API Endpoints
 
@@ -132,7 +144,7 @@ These metrics are calculated from recorded SQLite prediction data.
 
 ### Input Drift
 
-The drift engine uses Population Stability Index (PSI) to compare recent prediction inputs against the training feature baseline.
+The drift engine uses Population Stability Index (PSI) to compare recent prediction inputs with the training feature baseline.
 
 | PSI | Interpretation |
 |---|---|
@@ -142,50 +154,71 @@ The drift engine uses Population Stability Index (PSI) to compare recent predict
 
 At least 30 prediction records are required for drift calculations. The default monitoring sample limit is 1,000 records.
 
-Input drift identifies changes in feature distributions. It does not establish that model performance has degraded.
+Input drift does not establish that model performance has degraded.
 
 Further implementation details are documented in [`docs/monitoring.md`](docs/monitoring.md).
 
+## Project Structure
+
+~~~text
+.
+|-- app/
+|   |-- api/
+|   |-- model/
+|   |-- monitoring/
+|   |-- schemas/
+|   |-- storage/
+|   `-- main.py
+|-- data/
+|-- docs/
+|   `-- monitoring.md
+|-- models/
+|-- reports/
+|-- tests/
+|-- .github/
+|   `-- workflows/
+|       `-- ci.yml
+|-- pyproject.toml
+|-- requirements.txt
+|-- README.md
+`-- LICENSE
+~~~
 ## Setup and Usage
 
 **Requirements:** Python 3.13 or later.
 
-Create a virtual environment, activate it, and install dependencies:
+Create a virtual environment and install the dependencies:
 
-    python -m venv .venv
-    python -m pip install -r requirements.txt
+~~~bash
+python -m venv .venv
+python -m pip install -r requirements.txt
+~~~
 
 ### Train the Model
 
 Place the UCI AI4I dataset at `data/raw/ai4i2020.csv`.
 
-Run:
+~~~bash
+python -m app.model.train
+~~~
 
-    python -m app.model.train
-
-The model artifact is saved to `models/machine_failure_model.joblib`. Training metrics are saved to `reports/training_metrics.json`.
+The model is saved to `models/machine_failure_model.joblib`. Training metrics are saved to `reports/training_metrics.json`.
 
 ### Generate the Feature Baseline
 
-    python -m app.monitoring.baseline
+~~~bash
+python -m app.monitoring.baseline
+~~~
 
 The baseline is saved to `reports/feature_baseline.json`.
 
 ### Run the API
 
-    python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+~~~bash
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+~~~
 
 Open `http://127.0.0.1:8000/docs` to explore the API.
-
-### Run Tests
-
-    python -m pytest tests -v
-
-### Run Code Quality Checks
-
-    python -m ruff check .
-    python -m ruff format --check .
-    python -m pip check
 
 ## Limitations
 
@@ -199,4 +232,4 @@ Open `http://127.0.0.1:8000/docs` to explore the API.
 
 ## License
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+MIT License. See [LICENSE](LICENSE).
