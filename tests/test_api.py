@@ -1,3 +1,4 @@
+import pytest
 from app.api import routes
 from app.main import app
 from fastapi.testclient import TestClient
@@ -40,11 +41,87 @@ def test_prediction_is_logged(monkeypatch):
     response = client.post("/predict", json=PAYLOAD)
 
     assert response.status_code == 200
-    assert response.json()["prediction"] in (0, 1)
+    assert response.json()["prediction"] == 0
+    assert response.json()["decision_threshold"] == 0.50
     assert recorded["machine_type"] == "M"
     assert recorded["model_version"] == "1.0.0"
+    assert recorded["decision_threshold"] == 0.50
     assert 0 <= recorded["failure_probability"] <= 1
     assert recorded["inference_time_ms"] >= 0
+
+
+def test_prediction_uses_metadata_threshold(monkeypatch):
+    original_loader = routes.load_model_bundle
+    bundle = original_loader()
+
+    class CandidatePipeline:
+        classes_ = [0, 1]
+
+        def predict_proba(self, features):
+            return [[0.65, 0.35]]
+
+    bundle["pipeline"] = CandidatePipeline()
+    bundle["metadata"]["decision_threshold"] = 0.30
+    monkeypatch.setattr(routes, "load_model_bundle", lambda: bundle)
+    monkeypatch.setattr(routes, "record_prediction", lambda **kwargs: 1)
+
+    response = client.post("/predict", json=PAYLOAD)
+
+    assert response.status_code == 200
+    assert response.json()["prediction"] == 1
+    assert response.json()["decision_threshold"] == 0.30
+    assert response.json()["failure_probability"] == 0.35
+
+
+@pytest.mark.parametrize("threshold", [0.0, 1.0])
+def test_prediction_accepts_threshold_boundaries(monkeypatch, threshold):
+    bundle = routes.load_model_bundle()
+
+    class CandidatePipeline:
+        classes_ = [0, 1]
+
+        def predict_proba(self, features):
+            return [[0.65, 0.35]]
+
+    bundle["pipeline"] = CandidatePipeline()
+    bundle["metadata"]["decision_threshold"] = threshold
+    monkeypatch.setattr(routes, "load_model_bundle", lambda: bundle)
+    monkeypatch.setattr(routes, "record_prediction", lambda **kwargs: 1)
+
+    response = client.post("/predict", json=PAYLOAD)
+
+    assert response.status_code == 200
+    assert response.json()["decision_threshold"] == threshold
+    assert response.json()["prediction"] == int(0.35 >= threshold)
+
+
+@pytest.mark.parametrize("threshold", [1.5, float("nan"), float("inf"), float("-inf")])
+def test_invalid_model_threshold_is_rejected(monkeypatch, threshold):
+    bundle = routes.load_model_bundle()
+    bundle["metadata"]["decision_threshold"] = threshold
+    monkeypatch.setattr(routes, "load_model_bundle", lambda: bundle)
+
+    response = client.post("/predict", json=PAYLOAD)
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("probability", [float("nan"), float("inf"), -0.1, 1.1])
+def test_invalid_model_probability_is_rejected(monkeypatch, probability):
+    bundle = routes.load_model_bundle()
+
+    class InvalidProbabilityPipeline:
+        classes_ = [0, 1]
+
+        def predict_proba(self, features):
+            return [[1 - probability, probability]]
+
+    bundle["pipeline"] = InvalidProbabilityPipeline()
+    monkeypatch.setattr(routes, "load_model_bundle", lambda: bundle)
+
+    response = client.post("/predict", json=PAYLOAD)
+
+    assert response.status_code == 422
 
 
 def test_invalid_prediction_input_is_rejected():
@@ -101,6 +178,7 @@ def test_prediction_history_endpoint(monkeypatch):
         "tool_wear_min": 0.0,
         "prediction": 0,
         "failure_probability": 0.1,
+        "decision_threshold": 0.50,
         "inference_time_ms": 12.5,
         "model_name": "machine_failure_random_forest",
         "model_version": "1.0.0",
@@ -119,6 +197,7 @@ def test_prediction_history_endpoint(monkeypatch):
     assert response.json()["offset"] == 0
     assert len(response.json()["items"]) == 1
     assert response.json()["items"][0]["model_version"] == "1.0.0"
+    assert response.json()["items"][0]["decision_threshold"] == 0.50
 
 
 def test_prediction_history_rejects_invalid_pagination():

@@ -1,3 +1,4 @@
+import math
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -35,12 +36,28 @@ def initialize_database(db_path: Path = DB_PATH) -> None:
                 tool_wear_min REAL NOT NULL,
                 prediction INTEGER NOT NULL CHECK (prediction IN (0, 1)),
                 failure_probability REAL NOT NULL,
+                decision_threshold REAL NOT NULL DEFAULT 0.50
+                    CHECK (decision_threshold >= 0 AND decision_threshold <= 1),
                 inference_time_ms REAL NOT NULL,
                 model_name TEXT NOT NULL,
                 model_version TEXT NOT NULL
             )
             """
         )
+
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(prediction_logs)").fetchall()
+        }
+
+        if "decision_threshold" not in columns:
+            connection.execute(
+                """
+                ALTER TABLE prediction_logs
+                ADD COLUMN decision_threshold REAL NOT NULL DEFAULT 0.50
+                CHECK (decision_threshold >= 0 AND decision_threshold <= 1)
+                """
+            )
+
         connection.execute(
             """
             CREATE INDEX IF NOT EXISTS idx_prediction_logs_created_at
@@ -68,13 +85,17 @@ def record_prediction(
     inference_time_ms: float,
     model_name: str,
     model_version: str,
+    decision_threshold: float = 0.50,
     db_path: Path = DB_PATH,
 ) -> int:
     if prediction not in (0, 1):
         raise ValueError("Prediction must be either 0 or 1.")
 
-    if not 0 <= failure_probability <= 1:
+    if not math.isfinite(failure_probability) or not 0 <= failure_probability <= 1:
         raise ValueError("Failure probability must be between 0 and 1.")
+
+    if not math.isfinite(decision_threshold) or not 0 <= decision_threshold <= 1:
+        raise ValueError("Decision threshold must be between 0 and 1.")
 
     if inference_time_ms < 0:
         raise ValueError("Inference time cannot be negative.")
@@ -94,11 +115,12 @@ def record_prediction(
                 tool_wear_min,
                 prediction,
                 failure_probability,
+                decision_threshold,
                 inference_time_ms,
                 model_name,
                 model_version
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 datetime.now(UTC).isoformat(),
@@ -110,6 +132,7 @@ def record_prediction(
                 tool_wear_min,
                 prediction,
                 failure_probability,
+                decision_threshold,
                 inference_time_ms,
                 model_name,
                 model_version,

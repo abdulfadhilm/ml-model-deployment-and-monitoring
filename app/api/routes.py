@@ -1,3 +1,4 @@
+import math
 import sqlite3
 from time import perf_counter
 
@@ -84,18 +85,24 @@ def predict(request: PredictionRequest) -> PredictionResponse:
     metadata = bundle["metadata"]
 
     try:
+        decision_threshold = float(metadata.get("decision_threshold", 0.50))
+
+        if not math.isfinite(decision_threshold) or not 0 <= decision_threshold <= 1:
+            raise ValueError("Model decision threshold must be between 0 and 1.")
+
         start = perf_counter()
 
-        prediction = int(pipeline.predict(features)[0])
         probabilities = pipeline.predict_proba(features)[0]
-
         classes = list(pipeline.classes_)
         positive_index = classes.index(1)
         failure_probability = float(probabilities[positive_index])
+        if not math.isfinite(failure_probability) or not 0 <= failure_probability <= 1:
+            raise ValueError("Model returned an invalid failure probability.")
+        prediction = int(failure_probability >= decision_threshold)
 
         inference_time_ms = (perf_counter() - start) * 1000
 
-    except (ValueError, TypeError, IndexError) as exc:
+    except (ValueError, TypeError, IndexError, KeyError) as exc:
         raise HTTPException(
             status_code=422,
             detail=f"Prediction could not be generated: {exc}",
@@ -111,6 +118,7 @@ def predict(request: PredictionRequest) -> PredictionResponse:
             tool_wear_min=request.tool_wear_min,
             prediction=prediction,
             failure_probability=failure_probability,
+            decision_threshold=decision_threshold,
             inference_time_ms=round(inference_time_ms, 4),
             model_name=metadata["model_name"],
             model_version=metadata["model_version"],
@@ -125,6 +133,7 @@ def predict(request: PredictionRequest) -> PredictionResponse:
         prediction=prediction,
         result="failure" if prediction == 1 else "normal",
         failure_probability=failure_probability,
+        decision_threshold=decision_threshold,
         inference_time_ms=round(inference_time_ms, 4),
         model_name=metadata["model_name"],
         model_version=metadata["model_version"],

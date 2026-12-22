@@ -18,6 +18,7 @@ class PredictionResponse(BaseModel):
     prediction: int
     result: str
     failure_probability: float
+    decision_threshold: float
     inference_time_ms: float
     model_name: str
     model_version: str
@@ -50,6 +51,7 @@ class PredictionLogResponse(BaseModel):
     tool_wear_min: float
     prediction: int
     failure_probability: float
+    decision_threshold: float
     inference_time_ms: float
     model_name: str
     model_version: str

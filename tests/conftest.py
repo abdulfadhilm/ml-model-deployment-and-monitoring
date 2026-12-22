@@ -19,6 +19,7 @@ def mock_model_bundle(monkeypatch):
         "metadata": {
             "model_name": "machine_failure_random_forest",
             "model_version": "1.0.0",
+            "decision_threshold": 0.50,
             "algorithm": "RandomForestClassifier",
             "trained_at": "2026-12-22T00:00:00+00:00",
             "features": [
